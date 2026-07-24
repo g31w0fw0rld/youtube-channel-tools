@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.0.0
+// @version      1.0.1
 // @description  Conteo de dislikes (read-only via API publica de Return YouTube Dislike) + resaltado de canales favoritos / a evitar en feed, busqueda, sidebar, watch y Shorts. Auto-like / auto-dislike opcional (tambien en Shorts) con guardarrailes. Sin envío de votos.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.0.0";
+    const SCRIPT_VERSION = "1.0.1";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -860,10 +860,12 @@
                     <button data-tab="fav" class="yct-tab yct-tab-active">Favoritos (<span data-count="fav">0</span>)</button>
                     <button data-tab="avoid" class="yct-tab">Evitar (<span data-count="avoid">0</span>)</button>
                     <button data-tab="settings" class="yct-tab">Ajustes</button>
+                    <button data-tab="about" class="yct-tab">Saber más</button>
                 </div>
                 <div class="yct-tab-body" data-body="fav"></div>
                 <div class="yct-tab-body yct-hidden" data-body="avoid"></div>
                 <div class="yct-tab-body yct-hidden" data-body="settings"></div>
+                <div class="yct-tab-body yct-hidden" data-body="about"></div>
                 <div class="yct-modal-foot">
                     <button type="button" class="yct-btn" data-act="export">Exportar</button>
                     <button type="button" class="yct-btn" data-act="import">Importar</button>
@@ -912,6 +914,7 @@
         });
         renderManagerLists(overlay);
         renderManagerSettings(overlay);
+        renderManagerAbout(overlay);
     }
 
     function renderManagerLists(overlay) {
@@ -1016,6 +1019,29 @@
         });
     }
 
+    function renderManagerAbout(overlay) {
+        const body = overlay.querySelector('[data-body="about"]');
+        if (!body) return;
+        setHTML(body, `
+            <h3 class="yct-section">¿Qué hace este script?</h3>
+            <div class="yct-about">
+                <p>YouTube Channel Tools organiza canales en dos listas —<strong>Favoritos</strong> y <strong>Evitar</strong>— y actúa sobre ellas mientras navegas:</p>
+                <ul>
+                    <li><strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.</li>
+                    <li><strong>Ocultar "evitar":</strong> quita de tu feed los videos de los canales que evitas.</li>
+                    <li><strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).</li>
+                    <li><strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API).</li>
+                    <li><strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe interacciones automatizadas; úsalo bajo tu propio riesgo.</li>
+                    <li><strong>Exportar / Importar:</strong> respalda o restaura tus listas y ajustes en un archivo JSON.</li>
+                    <li><strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube.</li>
+                </ul>
+                <p>Todo se procesa en tu navegador; tus listas no salen de tu equipo.</p>
+                <p>☕ ¿Te sirve? Puedes apoyar en <a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a> —solo si quieres—. / Helpful? You can support on <a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a> —only if you want—.</p>
+                <p class="yct-hint">Versión ${SCRIPT_VERSION} · <a href="https://github.com/g31w0fw0rld/youtube-channel-tools" target="_blank" rel="noopener">github.com/g31w0fw0rld/youtube-channel-tools</a> · g31w0fw0rld</p>
+            </div>
+        `);
+    }
+
     function escapeHtml(s) {
         return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
     }
@@ -1087,6 +1113,11 @@
             .yct-btn-danger { background: transparent; border-color: #c62828; color: #c62828; }
             .yct-btn-danger:hover { background: rgba(198,40,40,.15); }
             .yct-modal-foot { padding: 12px 18px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: flex-end; }
+            .yct-about { color: #bbb; font-size: 13px; line-height: 1.5; }
+            .yct-about ul { margin: 6px 0; padding-left: 18px; }
+            .yct-about li { margin-bottom: 5px; }
+            .yct-about strong { color: #eee; }
+            .yct-about a { color: #8ab4f8; }
         `);
     }
 
