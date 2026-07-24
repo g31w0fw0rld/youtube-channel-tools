@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.0.1
+// @version      1.0.2
 // @description  Conteo de dislikes (read-only via API publica de Return YouTube Dislike) + resaltado de canales favoritos / a evitar en feed, busqueda, sidebar, watch y Shorts. Auto-like / auto-dislike opcional (tambien en Shorts) con guardarrailes. Sin envío de votos.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.0.1";
+    const SCRIPT_VERSION = "1.0.2";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
