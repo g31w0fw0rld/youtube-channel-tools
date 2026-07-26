@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.0.2
+// @version      1.0.3
 // @description  Conteo de dislikes (read-only via API publica de Return YouTube Dislike) + resaltado de canales favoritos / a evitar en feed, busqueda, sidebar, watch y Shorts. Auto-like / auto-dislike opcional (tambien en Shorts) con guardarrailes. Sin envío de votos.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.0.2";
+    const SCRIPT_VERSION = "1.0.3";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -53,6 +53,9 @@
         favorites: {},
         avoid: {},
         settings: {
+            // "auto" = pide el conteo al abrir el video (comportamiento historico),
+            // "ondemand" = solo al hacer clic en el boton, "off" = nunca toca la red.
+            dislikeMode: "auto",
             hideAvoid: false,
             showWatchBanner: true,
             autoActEnabled: false,
@@ -210,6 +213,10 @@
                 method: "GET",
                 url: API + encodeURIComponent(videoId),
                 timeout: 8000,
+                // anonymous: el endpoint no pide autenticacion, asi que mandamos la
+                // peticion sin cookies para que RYD no pueda hilar consultas en una
+                // sesion. Los gestores que no lo soporten ignoran la propiedad.
+                anonymous: true,
                 headers: { Accept: "application/json" },
                 onload: r => {
                     if (r.status < 200 || r.status >= 300) return reject(new Error("HTTP " + r.status));
@@ -288,12 +295,109 @@
         return true;
     }
 
-    async function updateDislike() {
+    // Pinta el conteo con reintentos. YouTube suele re-renderizar el boton 1–3 s
+    // despues de la navegacion (al cargar metadata extra), borrando nuestro span.
+    // Como paintDislike es idempotente (data-yct-applied), estos calls son
+    // no-ops si el span sigue, y re-pintan si fue borrado.
+    function paintDislikePersistently(videoId, text) {
+        let tries = 0;
+        const tick = () => {
+            if (watchVideoId !== videoId || dislikeKilled) return;
+            if (paintDislike(text)) return;
+            if (++tries < 30) setTimeout(tick, 250);
+        };
+        tick();
+        [600, 1500, 3000, 5000].forEach(ms => {
+            setTimeout(() => {
+                if (watchVideoId === videoId && !dislikeKilled) paintDislike(text);
+            }, ms);
+        });
+    }
+
+    function removeDislikeTrigger() {
+        document.querySelectorAll(".yct-dislike-trigger").forEach(el => el.remove());
+    }
+
+    // Ancla de la pildora: colgarla del padre inmediato del <button> no sirve,
+    // porque ese es justo el nodo que YouTube reemplaza al re-renderizar. Subimos
+    // al *-view-model que agrupa like+dislike (o al <label> en Shorts), que vive
+    // dentro de la fila de acciones y sobrevive mejor.
+    function findTriggerAnchor() {
+        const btn = findDislikeBtn();
+        if (!btn) return null;
+        const anchor = btn.closest("segmented-like-dislike-button-view-model")
+                    || btn.closest("dislike-button-view-model")
+                    || btn.closest("label")
+                    || btn.parentElement;
+        return anchor?.parentElement ? anchor : null;
+    }
+
+    // Modo on-demand: en vez de preguntarle a RYD al abrir el video, dejamos un
+    // boton propio (fuera del boton de dislike de YouTube, para no votar por
+    // accidente) que dispara la consulta solo si el usuario la pide.
+    // Devuelve true si la pildora quedo en su lugar (o ya estaba).
+    function insertDislikeTrigger(videoId) {
+        if (state.settings.dislikeMode !== "ondemand") return true;
+        // Si ya tenemos el conteo (el usuario lo pidio), no reponer la pildora:
+        // los repintados diferidos siguen corriendo despues del clic.
+        const hit = dislikeCache.get(videoId);
+        if (hit && Date.now() - hit.ts < CACHE_TTL) return true;
+        const anchor = findTriggerAnchor();
+        if (!anchor) return false;
+        const parent = anchor.parentElement;
+        if (parent.querySelector(":scope > .yct-dislike-trigger")) return true;
+        const pill = document.createElement("button");
+        pill.type = "button";
+        pill.className = "yct-dislike-trigger";
+        pill.textContent = "👎 ?";
+        pill.title = "Consultar el conteo de dislikes en Return YouTube Dislike (envía el ID de este video)";
+        pill.addEventListener("click", ev => {
+            ev.preventDefault();
+            ev.stopPropagation();
+            removeDislikeTrigger();
+            updateDislike(true);
+        });
+        parent.insertBefore(pill, anchor.nextSibling);
+        return true;
+    }
+
+    function paintDislikeTrigger(videoId) {
+        let tries = 0;
+        const tick = () => {
+            if (watchVideoId !== videoId || dislikeKilled) return;
+            if (state.settings.dislikeMode !== "ondemand") return;
+            if (insertDislikeTrigger(videoId)) return;
+            if (++tries < 30) setTimeout(tick, 250);
+            else log("on-demand: no se encontro donde anclar el boton de dislikes");
+        };
+        tick();
+        // Mismo motivo que paintDislikePersistently: YouTube re-renderiza la fila
+        // de acciones 1–3 s despues de la navegacion y se lleva la pildora.
+        [600, 1500, 3000, 5000].forEach(ms => {
+            setTimeout(() => {
+                if (watchVideoId === videoId && !dislikeKilled) insertDislikeTrigger(videoId);
+            }, ms);
+        });
+    }
+
+    async function updateDislike(force = false) {
         if (dislikeKilled) return;
         if (!isVideoPage()) return;
+        const mode = state.settings.dislikeMode;
+        if (mode === "off") return;
         const videoId = getVideoId();
         if (!videoId) return;
         watchVideoId = videoId;
+        removeDislikeTrigger();
+
+        if (mode === "ondemand" && !force) {
+            // Si ya lo consultamos hace poco, pintarlo no cuesta otra peticion.
+            const hit = dislikeCache.get(videoId);
+            const cached = hit && Date.now() - hit.ts < CACHE_TTL ? fmtCount(hit.count) : null;
+            if (cached) paintDislikePersistently(videoId, cached);
+            else paintDislikeTrigger(videoId);
+            return;
+        }
 
         let count;
         try {
@@ -313,23 +417,7 @@
         const text = fmtCount(count);
         if (!text) return;
 
-        let tries = 0;
-        const tick = () => {
-            if (watchVideoId !== videoId || dislikeKilled) return;
-            if (paintDislike(text)) return;
-            if (++tries < 30) setTimeout(tick, 250);
-        };
-        tick();
-
-        // Re-paint diferido. YouTube suele re-renderizar el boton 1–3 s despues
-        // de la navegacion (al cargar metadata extra), borrando nuestro span.
-        // Como paintDislike es idempotente (data-yct-applied), estos calls son
-        // no-ops si el span sigue, y re-pintan si fue borrado.
-        [600, 1500, 3000, 5000].forEach(ms => {
-            setTimeout(() => {
-                if (watchVideoId === videoId && !dislikeKilled) paintDislike(text);
-            }, ms);
-        });
+        paintDislikePersistently(videoId, text);
     }
 
     // ---------- AUTO-ACTIONS (guarded) ----------
@@ -955,6 +1043,19 @@
             <label class="yct-opt"><input type="checkbox" data-set="hideAvoid"> Ocultar videos de canales en la lista "evitar"</label>
             <label class="yct-opt"><input type="checkbox" data-set="showWatchBanner"> Mostrar aviso en pagina del video</label>
 
+            <h3 class="yct-section">Privacidad</h3>
+            <label class="yct-opt yct-opt-num">
+                Conteo de dislikes
+                <select data-set-sel="dislikeMode">
+                    <option value="auto">Automatico (consulta al abrir el video)</option>
+                    <option value="ondemand">Solo si lo pido (boton 👎 ?)</option>
+                    <option value="off">Desactivado (nunca usa la red)</option>
+                </select>
+            </label>
+            <p class="yct-hint">
+                El conteo lo provee la API publica de Return YouTube Dislike: YouTube no publica ese dato desde 2021, asi que no hay forma de calcularlo localmente. Cada consulta le revela a RYD el ID del video que estas viendo y tu IP (nunca tus listas, tus ajustes ni tus votos, y la peticion va sin cookies). En "solo si lo pido" no sale ninguna peticion hasta que hagas clic; en "desactivado" el script queda 100% local.
+            </p>
+
             <h3 class="yct-section">Auto-acciones (riesgo)</h3>
             <div class="yct-warn">
                 <strong>⚠ Lee antes de activar.</strong>
@@ -1007,6 +1108,25 @@
                 }
             });
         });
+        body.querySelectorAll("select[data-set-sel]").forEach(sel => {
+            const key = sel.dataset.setSel;
+            sel.value = state.settings[key];
+            sel.addEventListener("change", () => {
+                state.settings[key] = sel.value;
+                saveState();
+                if (key === "dislikeMode") {
+                    // Limpiar el estado pintado y volver a evaluar con el modo nuevo.
+                    removeDislikeTrigger();
+                    dislikeKilled = false;
+                    dislikeErrors = 0;
+                    updateDislike();
+                    // Un conteo ya pintado sobrescribio el texto del boton de
+                    // YouTube; no guardamos el original, asi que solo se limpia
+                    // al recargar.
+                    if (sel.value === "off") toast("Conteo de dislikes desactivado. Recargá para limpiar el numero ya visible.", "info", 5000);
+                }
+            });
+        });
         body.querySelectorAll("input[data-set-num]").forEach(inp => {
             const key = inp.dataset.setNum;
             inp.value = state.settings[key];
@@ -1030,7 +1150,7 @@
                     <li><strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.</li>
                     <li><strong>Ocultar "evitar":</strong> quita de tu feed los videos de los canales que evitas.</li>
                     <li><strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).</li>
-                    <li><strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API).</li>
+                    <li><strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> podés pasarlo a "solo si lo pido" o apagarlo del todo.</li>
                     <li><strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe interacciones automatizadas; úsalo bajo tu propio riesgo.</li>
                     <li><strong>Exportar / Importar:</strong> respalda o restaura tus listas y ajustes en un archivo JSON.</li>
                     <li><strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube.</li>
@@ -1103,6 +1223,11 @@
             .yct-opt { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; }
             .yct-opt-num { justify-content: space-between; }
             .yct-opt-num input[type="number"] { width: 80px; background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 4px 6px; font: inherit; }
+            .yct-opt-num select { background: #2a2a2a; color: #fff; border: 1px solid #444; border-radius: 4px; padding: 4px 6px; font: inherit; max-width: 60%; }
+            /* Vive dentro de la fila de acciones de YouTube (flex), asi que se
+               declara como flex item para que no lo aplaste ni lo colapse. */
+            .yct-dislike-trigger { display: inline-flex; align-items: center; flex: 0 0 auto; white-space: nowrap; height: 36px; margin-left: 8px; background: var(--yt-spec-badge-chip-background, #303030); color: var(--yt-spec-text-primary, #fff); border: none; border-radius: 18px; padding: 0 14px; font: 500 14px sans-serif; cursor: pointer; }
+            .yct-dislike-trigger:hover { background: var(--yt-spec-button-chip-background-hover, #3f3f3f); }
             .yct-section { margin: 16px 0 4px; font-size: 13px; color: #ccc; text-transform: uppercase; letter-spacing: .5px; }
             .yct-warn { background: rgba(198,40,40,.12); border-left: 3px solid #c62828; padding: 10px 12px; border-radius: 4px; font-size: 13px; line-height: 1.4; margin: 8px 0 12px; }
             .yct-warn strong { color: #ff8a80; }
