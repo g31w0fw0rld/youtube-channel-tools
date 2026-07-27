@@ -38,6 +38,12 @@ Userscript de Tampermonkey para organizar canales (favoritos / a evitar), ver el
 
 **Sites:** `youtube.com`, `m.youtube.com`
 
+## Privacidad / Privacy
+
+**ES:** tus listas de canales y tus ajustes se guardan solo en tu navegador, en el almacenamiento del gestor de userscripts (clave `yct-state`); el exportar/importar es un JSON local. Lo único que sale de tu navegador es el **ID del video que estás viendo**, enviado a la API pública de Return YouTube Dislike (`returnyoutubedislikeapi.com`, el único host declarado en `@connect`) para pedir su conteo: YouTube no publica ese dato desde 2021, así que no hay forma de calcularlo localmente. Esa petición va **sin cookies** (`anonymous`), es de solo lectura —nunca envía tus votos— y RYD ve el ID y tu IP, nunca tus listas, tus ajustes ni tu identidad. En **Ajustes → Privacidad** puedes pasarlo a "solo si lo pido" (no sale ninguna petición hasta que hagas clic) o desactivarlo, y entonces el script queda 100% local. Las auto-acciones están apagadas por defecto y, si las activas, pulsan los propios botones de YouTube con tu sesión. No se envía nada al autor del script.
+
+**EN:** your channel lists and settings stay in your browser only, in the userscript manager's storage (key `yct-state`); export/import is a local JSON file. The only thing that leaves your browser is the **ID of the video you are watching**, sent to the public Return YouTube Dislike API (`returnyoutubedislikeapi.com`, the only host declared in `@connect`) to ask for its count: YouTube has not published that number since 2021, so there is no way to compute it locally. That request goes **without cookies** (`anonymous`), is read-only —it never sends your votes— and RYD sees the ID and your IP, never your lists, your settings or your identity. Under **Settings → Privacy** you can switch it to "only on demand" (no request goes out until you click) or turn it off, leaving the script 100% local. Auto-actions are off by default and, if you enable them, they press YouTube's own buttons with your session. Nothing is sent to the script author.
+
 ## Apoyar / Support
 
 Esto es parte de algo que estoy construyendo para crecer. Si te sirve y quieres apoyar, puedes invitarme un café en **[Ko-fi](https://ko-fi.com/g31w0fw0rld)** —solo si quieres—; y si hay una causa que lo necesite más que yo, ayúdala a ella.
