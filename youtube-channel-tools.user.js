@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.0.3
+// @version      1.1.0
 // @description  Conteo de dislikes (read-only via API publica de Return YouTube Dislike) + resaltado de canales favoritos / a evitar en feed, busqueda, sidebar, watch y Shorts. Auto-like / auto-dislike opcional (tambien en Shorts) con guardarrailes. Sin envío de votos.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,10 +23,180 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.0.3";
+    const SCRIPT_VERSION = "1.1.0";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
+
+    // ---------- IDIOMA ----------
+    // Solo distingue español vs. inglés (inglés por defecto), como el resto del
+    // catálogo. Aquí se prioriza el lang del documento y NO navigator.languages:
+    // YouTube fija documentElement.lang al idioma que el usuario eligió en su
+    // cuenta, así que es la señal más fiel a lo que está viendo. Ojo, es el caso
+    // CONTRARIO al de IndieGala, que clava su propio lang ignorando al usuario y
+    // por eso allí se detecta por navegador; no confundir uno con otro.
+    function detectLang() {
+        const docLang = (document.documentElement.getAttribute("lang") || "").toLowerCase();
+        const navLang = (navigator.language || navigator.languages?.[0] || "").toLowerCase();
+        return (docLang || navLang).startsWith("es") ? "es" : "en";
+    }
+
+    const KOFI = '<a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a>';
+    const REPO = '<a href="https://github.com/g31w0fw0rld/youtube-channel-tools" target="_blank" rel="noopener">github.com/g31w0fw0rld/youtube-channel-tools</a>';
+
+    const I18N = {
+        es: {
+            dislikePill: "Consultar el conteo de dislikes en Return YouTube Dislike (envía el ID de este video)",
+            diagOff: "Auto-acción: desactivada en Ajustes",
+            diagNotVideo: "Auto-acción: no estás en /watch ni /shorts",
+            diagNoVideoId: "Auto-acción: sin videoId",
+            diagNoChannel: "Auto-acción: canal del video no detectado",
+            diagNotListed: (name) => `Auto-acción: ${name} no está en ninguna lista`,
+            diagNoSession: "Auto-acción: sesión no detectada (¿has iniciado sesión?)",
+            diagAlreadyActed: "Auto-acción: ya actuó en este video (esta sesión)",
+            diagWaiting: (played, min) => `Auto-acción: esperando tiempo de reproducción ${played}s / ${min}s`,
+            diagScheduled: (dMax) => `Auto-acción: programada, esperando retardo (máx ${dMax}s)`,
+            diagReady: (isFav) => `Auto-acción: lista para ${isFav ? "like" : "dislike"} en los próximos segundos`,
+            rateLimited: "Auto-acción omitida: límite por hora alcanzado",
+            dryRun: (isFav, name) => `[Simulado] ${isFav ? "Like" : "Dislike"} · ${name}`,
+            acted: (isFav, name) => `Auto-${isFav ? "like" : "dislike"} · ${name}`,
+            bannerFav: "Canal en tu lista de favoritos — recuerda darle like si te gustó.",
+            bannerAvoid: "Canal en tu lista de «evitar».",
+            pillFav: (on) => (on ? "♥ Favorito" : "♡ Favorito"),
+            pillAvoid: (on) => (on ? "✕ Evitar" : "○ Evitar"),
+            removedFrom: (isFav) => `Quitado de ${isFav ? "favoritos" : "evitar"}`,
+            addedTo: (isFav, name) => `Agregado a ${isFav ? "favoritos" : "evitar"}: ${name}`,
+            close: "Cerrar",
+            openManager: "Abrir gestor de canales",
+            tabFav: "Favoritos",
+            tabAvoid: "Evitar",
+            tabSettings: "Ajustes",
+            tabAbout: "Saber más",
+            doExport: "Exportar",
+            doImport: "Importar",
+            imported: "Importado",
+            invalidFile: "Archivo inválido",
+            emptyList: "Sin canales. Agrégalos desde la página del canal.",
+            remove: "Quitar",
+            removed: (name) => `Quitado: ${name}`,
+            secVisual: "Visual",
+            optFab: "Mostrar botón flotante para abrir el gestor",
+            optHideAvoid: "Ocultar videos de canales en la lista «evitar»",
+            optBanner: "Mostrar aviso en la página del video",
+            secPrivacy: "Privacidad",
+            dislikeCount: "Conteo de dislikes",
+            modeAuto: "Automático (consulta al abrir el video)",
+            modeOnDemand: "Solo si lo pido (botón 👎 ?)",
+            modeOff: "Desactivado (nunca usa la red)",
+            privacyHint: "El conteo lo provee la API pública de Return YouTube Dislike: YouTube no publica ese dato desde 2021, así que no hay forma de calcularlo localmente. Cada consulta le revela a RYD el ID del video que estás viendo y tu IP (nunca tus listas, tus ajustes ni tus votos, y la petición va sin cookies). En «solo si lo pido» no sale ninguna petición hasta que hagas clic; en «desactivado» el script queda 100% local.",
+            dislikeOffToast: "Conteo de dislikes desactivado. Recarga para limpiar el número ya visible.",
+            secAuto: "Auto-acciones (riesgo)",
+            warnTitle: "⚠ Lee antes de activar.",
+            warnBody: "Habilitar esto hace que el script haga clic en like / dislike por ti en los videos de las listas. YouTube prohíbe las interacciones automatizadas en sus condiciones de servicio, y aunque los guardarraíles bajan el riesgo, no lo eliminan: el peor caso reportado es <em>shadow-throttle</em> (tus likes dejan de contar); el peor teórico es la suspensión de la cuenta. Pruébalo primero en modo simulado.",
+            optAutoEnabled: "Habilitar auto-like / auto-dislike por canal",
+            optDryRun: "Modo simulado (registra y avisa, no hace clic)",
+            numRateLimit: "Límite por hora",
+            numMinWatch: "Tiempo mínimo de reproducción (s)",
+            numDelayMin: "Retardo aleatorio mín (s)",
+            numDelayMax: "Retardo aleatorio máx (s)",
+            guardrailsHint: "Guardarraíles activos: requiere sesión iniciada · omite si ya está pulsado · omite si el voto opuesto lo pusiste tú · omite si el botón está deshabilitado · una sola vez por video y sesión · solo cuenta tiempo de reproducción real (no pausado, no adelantado).",
+            secStatus: "Estado actual",
+            refreshDiag: "Refrescar diagnóstico",
+            settingsFoot: (v) => `Versión ${v}. Conteo de dislikes vía API pública de Return YouTube Dislike. Sin envío de votos hacia esa API.`,
+            aboutTitle: "¿Qué hace este script?",
+            aboutIntro: "YouTube Channel Tools organiza canales en dos listas —<strong>Favoritos</strong> y <strong>Evitar</strong>— y actúa sobre ellas mientras navegas:",
+            aboutItems: [
+                "<strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.",
+                "<strong>Ocultar «evitar»:</strong> quita de tu feed los videos de los canales que evitas.",
+                "<strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).",
+                "<strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> puedes pasarlo a «solo si lo pido» o apagarlo del todo.",
+                "<strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe las interacciones automatizadas; úsalo bajo tu propio riesgo.",
+                "<strong>Exportar / Importar:</strong> respalda o restaura tus listas y ajustes en un archivo JSON.",
+                "<strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube.",
+            ],
+            aboutClosing: "Todo se procesa en tu navegador; tus listas no salen de tu equipo.",
+            aboutKofi: `☕ ¿Te sirve? Puedes apoyar en ${KOFI} —solo si quieres—.`,
+            aboutFoot: (v) => `Versión ${v} · ${REPO} · g31w0fw0rld`,
+        },
+        en: {
+            dislikePill: "Look up the dislike count on Return YouTube Dislike (sends this video's ID)",
+            diagOff: "Auto-action: disabled in Settings",
+            diagNotVideo: "Auto-action: you are not on /watch or /shorts",
+            diagNoVideoId: "Auto-action: no videoId",
+            diagNoChannel: "Auto-action: video channel not detected",
+            diagNotListed: (name) => `Auto-action: ${name} is not on any list`,
+            diagNoSession: "Auto-action: no session detected (are you signed in?)",
+            diagAlreadyActed: "Auto-action: already acted on this video (this session)",
+            diagWaiting: (played, min) => `Auto-action: waiting for watch time ${played}s / ${min}s`,
+            diagScheduled: (dMax) => `Auto-action: scheduled, waiting for delay (max ${dMax}s)`,
+            diagReady: (isFav) => `Auto-action: ready to ${isFav ? "like" : "dislike"} in the next few seconds`,
+            rateLimited: "Auto-action skipped: hourly limit reached",
+            dryRun: (isFav, name) => `[Dry-run] ${isFav ? "Like" : "Dislike"} · ${name}`,
+            acted: (isFav, name) => `Auto-${isFav ? "like" : "dislike"} · ${name}`,
+            bannerFav: "Channel on your favorites list — remember to like it if you enjoyed it.",
+            bannerAvoid: "Channel on your “avoid” list.",
+            pillFav: (on) => (on ? "♥ Favorite" : "♡ Favorite"),
+            pillAvoid: (on) => (on ? "✕ Avoid" : "○ Avoid"),
+            removedFrom: (isFav) => `Removed from ${isFav ? "favorites" : "avoid"}`,
+            addedTo: (isFav, name) => `Added to ${isFav ? "favorites" : "avoid"}: ${name}`,
+            close: "Close",
+            openManager: "Open channel manager",
+            tabFav: "Favorites",
+            tabAvoid: "Avoid",
+            tabSettings: "Settings",
+            tabAbout: "Learn more",
+            doExport: "Export",
+            doImport: "Import",
+            imported: "Imported",
+            invalidFile: "Invalid file",
+            emptyList: "No channels yet. Add them from the channel page.",
+            remove: "Remove",
+            removed: (name) => `Removed: ${name}`,
+            secVisual: "Visual",
+            optFab: "Show floating button to open the manager",
+            optHideAvoid: "Hide videos from channels on the “avoid” list",
+            optBanner: "Show notice on the video page",
+            secPrivacy: "Privacy",
+            dislikeCount: "Dislike count",
+            modeAuto: "Automatic (looks it up when the video opens)",
+            modeOnDemand: "Only on demand (👎 ? button)",
+            modeOff: "Disabled (never touches the network)",
+            privacyHint: "The count comes from the public Return YouTube Dislike API: YouTube stopped publishing this figure in 2021, so there is no way to compute it locally. Each lookup reveals to RYD the ID of the video you are watching and your IP (never your lists, your settings or your votes, and the request is sent without cookies). On “only on demand” no request is made until you click; on “disabled” the script stays 100% local.",
+            dislikeOffToast: "Dislike count disabled. Reload to clear the number already on screen.",
+            secAuto: "Auto-actions (risk)",
+            warnTitle: "⚠ Read before enabling.",
+            warnBody: "Enabling this makes the script click like / dislike for you on videos from your lists. YouTube forbids automated interactions in its Terms of Service, and although the guardrails lower the risk, they do not remove it: the worst reported case is <em>shadow-throttling</em> (your likes stop counting); the worst theoretical one is account suspension. Try it in simulated mode first.",
+            optAutoEnabled: "Enable auto-like / auto-dislike per channel",
+            optDryRun: "Simulated mode (logs and notifies, does not click)",
+            numRateLimit: "Hourly limit",
+            numMinWatch: "Minimum playback time (s)",
+            numDelayMin: "Random delay min (s)",
+            numDelayMax: "Random delay max (s)",
+            guardrailsHint: "Active guardrails: requires an active session · skips if already pressed · skips if you cast the opposite vote yourself · skips if the button is disabled · once per video per session · only counts real playback time (not paused, not seeking).",
+            secStatus: "Current status",
+            refreshDiag: "Refresh diagnostics",
+            settingsFoot: (v) => `Version ${v}. Dislike count via the public Return YouTube Dislike API. No votes are sent to that API.`,
+            aboutTitle: "What does this script do?",
+            aboutIntro: "YouTube Channel Tools organizes channels into two lists —<strong>Favorites</strong> and <strong>Avoid</strong>— and acts on them as you browse:",
+            aboutItems: [
+                "<strong>Favorites / Avoid:</strong> mark channels from their page or from videos; they are stored locally in your browser.",
+                "<strong>Hide “avoid”:</strong> removes videos from channels you avoid out of your feed.",
+                "<strong>Video notice:</strong> shows a banner when the video comes from a marked channel (favorite or avoided).",
+                "<strong>Dislike count:</strong> shown using the public Return YouTube Dislike API (read-only; the script never sends your votes to that API). The only thing that leaves your browser is the ID of the video you are watching, to ask for its count; your lists, your settings and your identity are not sent, and the request goes without cookies. Under <em>Settings → Privacy</em> you can switch it to “only on demand” or turn it off entirely.",
+                "<strong>Auto-actions (optional, risky):</strong> can like/dislike for you on channels from your lists, with guardrails and a simulated mode. ⚠️ YouTube forbids automated interactions; use at your own risk.",
+                "<strong>Export / Import:</strong> back up or restore your lists and settings as a JSON file.",
+                "<strong>Floating button:</strong> opens this manager from any YouTube page.",
+            ],
+            aboutClosing: "Everything runs in your browser; your lists never leave your machine.",
+            aboutKofi: `☕ Helpful? You can support on ${KOFI} —only if you want—.`,
+            aboutFoot: (v) => `Version ${v} · ${REPO} · g31w0fw0rld`,
+        },
+    };
+
+    // Se resuelve en boot(), no aquí: el script corre en document-start y en ese
+    // momento <html> puede no tener todavía el atributo lang, así que detectar
+    // ahora daría inglés siempre. Toda la UI se construye después de boot().
+    let t = I18N.en;
 
     // ---------- TRUSTED TYPES SHIM ----------
     // YouTube enforces Trusted Types CSP, so raw innerHTML assignment fails.
@@ -350,7 +520,7 @@
         pill.type = "button";
         pill.className = "yct-dislike-trigger";
         pill.textContent = "👎 ?";
-        pill.title = "Consultar el conteo de dislikes en Return YouTube Dislike (envía el ID de este video)";
+        pill.title = t.dislikePill;
         pill.addEventListener("click", ev => {
             ev.preventDefault();
             ev.stopPropagation();
@@ -483,22 +653,22 @@
     }
 
     function diagnoseAutoAct() {
-        if (!state.settings.autoActEnabled) return "Auto-action: desactivado en Ajustes";
-        if (!isVideoPage()) return "Auto-action: no estás en /watch ni /shorts";
+        if (!state.settings.autoActEnabled) return t.diagOff;
+        if (!isVideoPage()) return t.diagNotVideo;
         const videoId = getVideoId();
-        if (!videoId) return "Auto-action: sin videoId";
+        if (!videoId) return t.diagNoVideoId;
         const ch = detectCurrentChannel();
-        if (!ch) return "Auto-action: canal del video no detectado";
+        if (!ch) return t.diagNoChannel;
         const kind = inList(ch.ucId, ch.handle);
-        if (!kind) return `Auto-action: ${ch.name || ch.handle || ch.ucId} no está en ninguna lista`;
-        if (!isLoggedIn()) return "Auto-action: sesión no detectada (¿estás logueado?)";
-        if (session.actedVideos.has(videoId)) return "Auto-action: ya actuó en este video (esta sesión)";
+        if (!kind) return t.diagNotListed(ch.name || ch.handle || ch.ucId);
+        if (!isLoggedIn()) return t.diagNoSession;
+        if (session.actedVideos.has(videoId)) return t.diagAlreadyActed;
         const played = session.playedByVideo.get(videoId) || 0;
         const min = state.settings.autoActMinWatchSec;
         const dMax = state.settings.autoActDelayMaxSec;
-        if (played < min) return `Auto-action: esperando watch time ${played.toFixed(0)}s / ${min}s`;
-        if (session.scheduledFor === videoId) return `Auto-action: programada, esperando delay (max ${dMax}s)`;
-        return `Auto-action: lista para ${kind === "fav" ? "like" : "dislike"} en próximos segundos`;
+        if (played < min) return t.diagWaiting(played.toFixed(0), min);
+        if (session.scheduledFor === videoId) return t.diagScheduled(dMax);
+        return t.diagReady(kind === "fav");
     }
 
     async function maybeAutoAct() {
@@ -532,7 +702,7 @@
 
         pruneRateLimit();
         if (session.actionTimestamps.length >= state.settings.autoActRateLimitPerHour) {
-            toast("Auto-action saltada: limite por hora alcanzado", "error");
+            toast(t.rateLimited, "error");
             session.scheduledFor = null;
             session.actedVideos.add(videoId);
             return;
@@ -560,7 +730,7 @@
         }
 
         if (state.settings.autoActDryRun) {
-            toast(`[Dry-run] ${kind === "fav" ? "Like" : "Dislike"} simulado · ${ch.name || ch.handle || ch.ucId}`);
+            toast(t.dryRun(kind === "fav", ch.name || ch.handle || ch.ucId));
             session.actedVideos.add(videoId);
             return;
         }
@@ -568,7 +738,7 @@
         target.click();
         session.actionTimestamps.push(Date.now());
         session.actedVideos.add(videoId);
-        toast(`Auto-${kind === "fav" ? "like" : "dislike"} · ${ch.name || ch.handle || ch.ucId}`);
+        toast(t.acted(kind === "fav", ch.name || ch.handle || ch.ucId));
     }
 
     // ---------- CHANNEL DETECTION ----------
@@ -590,10 +760,10 @@
         // Last resort: ytInitialPlayerResponse / ytInitialData are inlined in <script> tags.
         const scripts = document.querySelectorAll("script:not([src])");
         for (const s of scripts) {
-            const t = s.textContent;
-            if (!t || t.length < 100) continue;
-            if (!t.includes("ytInitialPlayerResponse") && !t.includes("ytInitialData")) continue;
-            const m = t.match(/"channelId":"(UC[\w-]+)"/) || t.match(/"externalChannelId":"(UC[\w-]+)"/) || t.match(/"externalId":"(UC[\w-]+)"/);
+            const src = s.textContent;
+            if (!src || src.length < 100) continue;
+            if (!src.includes("ytInitialPlayerResponse") && !src.includes("ytInitialData")) continue;
+            const m = src.match(/"channelId":"(UC[\w-]+)"/) || src.match(/"externalChannelId":"(UC[\w-]+)"/) || src.match(/"externalId":"(UC[\w-]+)"/);
             if (m) return m[1];
         }
         return null;
@@ -763,9 +933,7 @@
                 banner.dataset.videoId = videoId;
                 banner.dataset.bannerKey = newKey;
                 banner.className = `yct-banner yct-banner-${kind}`;
-                banner.textContent = kind === "fav"
-                    ? `Canal en tu lista de favoritos — recordá darle like si te gustó.`
-                    : `Canal en tu lista de "evitar".`;
+                banner.textContent = kind === "fav" ? t.bannerFav : t.bannerAvoid;
                 if (!current) target.parentElement?.insertBefore(banner, target);
             }
         }
@@ -794,17 +962,17 @@
                     // Remove using whichever key is in storage (UC or handle)
                     if (ch.ucId) removeChannel(kind, ch.ucId);
                     if (ch.handle) removeChannel(kind, ch.handle);
-                    toast(`Quitado de ${kind === "fav" ? "favoritos" : "evitar"}`);
+                    toast(t.removedFrom(kind === "fav"));
                 } else {
                     addChannel(kind, ch);
-                    toast(`Agregado a ${kind === "fav" ? "favoritos" : "evitar"}: ${ch.name || ch.handle || ch.ucId}`);
+                    toast(t.addedTo(kind === "fav", ch.name || ch.handle || ch.ucId));
                 }
                 onChange?.();
             });
             return b;
         };
-        wrap.appendChild(mkBtn(current === "fav" ? "♥ Favorito" : "♡ Favorito", "fav", current === "fav"));
-        wrap.appendChild(mkBtn(current === "avoid" ? "✕ Evitar" : "○ Evitar", "avoid", current === "avoid"));
+        wrap.appendChild(mkBtn(t.pillFav(current === "fav"), "fav", current === "fav"));
+        wrap.appendChild(mkBtn(t.pillAvoid(current === "avoid"), "avoid", current === "avoid"));
         return wrap;
     }
 
@@ -942,32 +1110,32 @@
             <div class="yct-modal-card">
                 <div class="yct-modal-head">
                     <h2>YouTube Channel Tools</h2>
-                    <button type="button" class="yct-x" aria-label="Cerrar">×</button>
+                    <button type="button" class="yct-x" aria-label="${t.close}">×</button>
                 </div>
                 <div class="yct-tabs">
-                    <button data-tab="fav" class="yct-tab yct-tab-active">Favoritos (<span data-count="fav">0</span>)</button>
-                    <button data-tab="avoid" class="yct-tab">Evitar (<span data-count="avoid">0</span>)</button>
-                    <button data-tab="settings" class="yct-tab">Ajustes</button>
-                    <button data-tab="about" class="yct-tab">Saber más</button>
+                    <button data-tab="fav" class="yct-tab yct-tab-active">${t.tabFav} (<span data-count="fav">0</span>)</button>
+                    <button data-tab="avoid" class="yct-tab">${t.tabAvoid} (<span data-count="avoid">0</span>)</button>
+                    <button data-tab="settings" class="yct-tab">${t.tabSettings}</button>
+                    <button data-tab="about" class="yct-tab">${t.tabAbout}</button>
                 </div>
                 <div class="yct-tab-body" data-body="fav"></div>
                 <div class="yct-tab-body yct-hidden" data-body="avoid"></div>
                 <div class="yct-tab-body yct-hidden" data-body="settings"></div>
                 <div class="yct-tab-body yct-hidden" data-body="about"></div>
                 <div class="yct-modal-foot">
-                    <button type="button" class="yct-btn" data-act="export">Exportar</button>
-                    <button type="button" class="yct-btn" data-act="import">Importar</button>
+                    <button type="button" class="yct-btn" data-act="export">${t.doExport}</button>
+                    <button type="button" class="yct-btn" data-act="import">${t.doImport}</button>
                 </div>
             </div>
         `);
         document.body.appendChild(overlay);
         overlay.addEventListener("click", e => { if (e.target === overlay) overlay.remove(); });
         overlay.querySelector(".yct-x").addEventListener("click", () => overlay.remove());
-        overlay.querySelectorAll(".yct-tab").forEach(t => {
-            t.addEventListener("click", () => {
+        overlay.querySelectorAll(".yct-tab").forEach(tab => {
+            tab.addEventListener("click", () => {
                 overlay.querySelectorAll(".yct-tab").forEach(x => x.classList.remove("yct-tab-active"));
-                t.classList.add("yct-tab-active");
-                const which = t.dataset.tab;
+                tab.classList.add("yct-tab-active");
+                const which = tab.dataset.tab;
                 overlay.querySelectorAll(".yct-tab-body").forEach(b => b.classList.toggle("yct-hidden", b.dataset.body !== which));
             });
         });
@@ -993,8 +1161,8 @@
                         saveState();
                         renderManagerLists(overlay);
                         refreshAllUi();
-                        toast("Importado");
-                    } catch (e) { toast("Archivo invalido", "error"); }
+                        toast(t.imported);
+                    } catch (e) { toast(t.invalidFile, "error"); }
                 };
                 r.readAsText(f);
             });
@@ -1011,7 +1179,7 @@
             const list = listFor(kind);
             const entries = Object.values(list).sort((a, b) => (a.name || a.handle || a.ucId).localeCompare(b.name || b.handle || b.ucId));
             overlay.querySelector(`[data-count="${kind}"]`).textContent = entries.length;
-            if (!entries.length) setHTML(body, `<p class="yct-empty">Sin canales. Agregalos desde la pagina del canal.</p>`);
+            if (!entries.length) setHTML(body, `<p class="yct-empty">${t.emptyList}</p>`);
             else body.replaceChildren();
             for (const e of entries) {
                 const row = document.createElement("div");
@@ -1022,13 +1190,13 @@
                         <strong>${escapeHtml(e.name || e.handle || e.ucId || "?")}</strong>
                         <small>${escapeHtml(e.handle || "")} ${escapeHtml(e.ucId || "")}</small>
                     </div>
-                    <button type="button" class="yct-btn yct-btn-danger">Quitar</button>
+                    <button type="button" class="yct-btn yct-btn-danger">${t.remove}</button>
                 `);
                 row.querySelector("button").addEventListener("click", () => {
                     removeChannel(kind, key);
                     renderManagerLists(overlay);
                     refreshAllUi();
-                    toast(`Quitado: ${e.name || key}`);
+                    toast(t.removed(e.name || key));
                 });
                 body.appendChild(row);
             }
@@ -1038,57 +1206,53 @@
     function renderManagerSettings(overlay) {
         const body = overlay.querySelector('[data-body="settings"]');
         setHTML(body, `
-            <h3 class="yct-section">Visual</h3>
-            <label class="yct-opt"><input type="checkbox" data-set="showFab"> Mostrar boton flotante para abrir el gestor</label>
-            <label class="yct-opt"><input type="checkbox" data-set="hideAvoid"> Ocultar videos de canales en la lista "evitar"</label>
-            <label class="yct-opt"><input type="checkbox" data-set="showWatchBanner"> Mostrar aviso en pagina del video</label>
+            <h3 class="yct-section">${t.secVisual}</h3>
+            <label class="yct-opt"><input type="checkbox" data-set="showFab"> ${t.optFab}</label>
+            <label class="yct-opt"><input type="checkbox" data-set="hideAvoid"> ${t.optHideAvoid}</label>
+            <label class="yct-opt"><input type="checkbox" data-set="showWatchBanner"> ${t.optBanner}</label>
 
-            <h3 class="yct-section">Privacidad</h3>
+            <h3 class="yct-section">${t.secPrivacy}</h3>
             <label class="yct-opt yct-opt-num">
-                Conteo de dislikes
+                ${t.dislikeCount}
                 <select data-set-sel="dislikeMode">
-                    <option value="auto">Automatico (consulta al abrir el video)</option>
-                    <option value="ondemand">Solo si lo pido (boton 👎 ?)</option>
-                    <option value="off">Desactivado (nunca usa la red)</option>
+                    <option value="auto">${t.modeAuto}</option>
+                    <option value="ondemand">${t.modeOnDemand}</option>
+                    <option value="off">${t.modeOff}</option>
                 </select>
             </label>
-            <p class="yct-hint">
-                El conteo lo provee la API publica de Return YouTube Dislike: YouTube no publica ese dato desde 2021, asi que no hay forma de calcularlo localmente. Cada consulta le revela a RYD el ID del video que estas viendo y tu IP (nunca tus listas, tus ajustes ni tus votos, y la peticion va sin cookies). En "solo si lo pido" no sale ninguna peticion hasta que hagas clic; en "desactivado" el script queda 100% local.
-            </p>
+            <p class="yct-hint">${t.privacyHint}</p>
 
-            <h3 class="yct-section">Auto-acciones (riesgo)</h3>
+            <h3 class="yct-section">${t.secAuto}</h3>
             <div class="yct-warn">
-                <strong>⚠ Lee antes de activar.</strong>
-                Habilitar esto hace que el script clickee like / dislike por vos en videos de las listas. YouTube prohibe interacciones automatizadas en su ToS, y aunque los guardarraíles bajan el riesgo, no lo eliminan: el peor caso reportado es <em>shadow-throttle</em> (tus likes no cuentan); el peor teorico es suspension de la cuenta. Probalo primero en modo simulado.
+                <strong>${t.warnTitle}</strong>
+                ${t.warnBody}
             </div>
-            <label class="yct-opt"><input type="checkbox" data-set="autoActEnabled"> Habilitar auto-like / auto-dislike por canal</label>
-            <label class="yct-opt"><input type="checkbox" data-set="autoActDryRun"> Modo simulado (loguea y muestra toast, no clickea)</label>
+            <label class="yct-opt"><input type="checkbox" data-set="autoActEnabled"> ${t.optAutoEnabled}</label>
+            <label class="yct-opt"><input type="checkbox" data-set="autoActDryRun"> ${t.optDryRun}</label>
             <label class="yct-opt yct-opt-num">
-                Limite por hora
+                ${t.numRateLimit}
                 <input type="number" min="1" max="60" data-set-num="autoActRateLimitPerHour">
             </label>
             <label class="yct-opt yct-opt-num">
-                Tiempo minimo de reproduccion (s)
+                ${t.numMinWatch}
                 <input type="number" min="1" max="600" data-set-num="autoActMinWatchSec">
             </label>
             <label class="yct-opt yct-opt-num">
-                Delay aleatorio min (s)
+                ${t.numDelayMin}
                 <input type="number" min="0" max="120" data-set-num="autoActDelayMinSec">
             </label>
             <label class="yct-opt yct-opt-num">
-                Delay aleatorio max (s)
+                ${t.numDelayMax}
                 <input type="number" min="0" max="600" data-set-num="autoActDelayMaxSec">
             </label>
 
-            <p class="yct-hint">
-                Guardarraíles activos: requiere sesion iniciada · skip si ya esta pulsado · skip si el voto opuesto fue puesto por vos · skip si el boton esta deshabilitado · una sola vez por video por sesion · solo cuenta tiempo de reproduccion real (no pausado, no seek).
-            </p>
+            <p class="yct-hint">${t.guardrailsHint}</p>
 
-            <h3 class="yct-section">Estado actual</h3>
+            <h3 class="yct-section">${t.secStatus}</h3>
             <div class="yct-diag" data-diag>—</div>
-            <button type="button" class="yct-btn" data-act="diag-refresh">Refrescar diagnóstico</button>
+            <button type="button" class="yct-btn" data-act="diag-refresh">${t.refreshDiag}</button>
 
-            <p class="yct-hint">Versión ${SCRIPT_VERSION}. Conteo de dislikes vía API publica de Return YouTube Dislike. Sin envío de votos hacia esa API.</p>
+            <p class="yct-hint">${t.settingsFoot(SCRIPT_VERSION)}</p>
         `);
         const diagEl = body.querySelector("[data-diag]");
         const updateDiag = () => { if (diagEl) diagEl.textContent = diagnoseAutoAct(); };
@@ -1123,7 +1287,7 @@
                     // Un conteo ya pintado sobrescribio el texto del boton de
                     // YouTube; no guardamos el original, asi que solo se limpia
                     // al recargar.
-                    if (sel.value === "off") toast("Conteo de dislikes desactivado. Recargá para limpiar el numero ya visible.", "info", 5000);
+                    if (sel.value === "off") toast(t.dislikeOffToast, "info", 5000);
                 }
             });
         });
@@ -1143,21 +1307,13 @@
         const body = overlay.querySelector('[data-body="about"]');
         if (!body) return;
         setHTML(body, `
-            <h3 class="yct-section">¿Qué hace este script?</h3>
+            <h3 class="yct-section">${t.aboutTitle}</h3>
             <div class="yct-about">
-                <p>YouTube Channel Tools organiza canales en dos listas —<strong>Favoritos</strong> y <strong>Evitar</strong>— y actúa sobre ellas mientras navegas:</p>
-                <ul>
-                    <li><strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.</li>
-                    <li><strong>Ocultar "evitar":</strong> quita de tu feed los videos de los canales que evitas.</li>
-                    <li><strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).</li>
-                    <li><strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> podés pasarlo a "solo si lo pido" o apagarlo del todo.</li>
-                    <li><strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe interacciones automatizadas; úsalo bajo tu propio riesgo.</li>
-                    <li><strong>Exportar / Importar:</strong> respalda o restaura tus listas y ajustes en un archivo JSON.</li>
-                    <li><strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube.</li>
-                </ul>
-                <p>Todo se procesa en tu navegador; tus listas no salen de tu equipo.</p>
-                <p>☕ ¿Te sirve? Puedes apoyar en <a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a> —solo si quieres—. / Helpful? You can support on <a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a> —only if you want—.</p>
-                <p class="yct-hint">Versión ${SCRIPT_VERSION} · <a href="https://github.com/g31w0fw0rld/youtube-channel-tools" target="_blank" rel="noopener">github.com/g31w0fw0rld/youtube-channel-tools</a> · g31w0fw0rld</p>
+                <p>${t.aboutIntro}</p>
+                <ul>${t.aboutItems.map(li => `<li>${li}</li>`).join("")}</ul>
+                <p>${t.aboutClosing}</p>
+                <p>${t.aboutKofi}</p>
+                <p class="yct-hint">${t.aboutFoot(SCRIPT_VERSION)}</p>
             </div>
         `);
     }
@@ -1258,7 +1414,7 @@
         fab.id = "yct-fab";
         fab.type = "button";
         fab.title = "YouTube Channel Tools";
-        fab.setAttribute("aria-label", "Abrir gestor de canales");
+        fab.setAttribute("aria-label", t.openManager);
         setHTML(fab, `<svg viewBox="0 0 24 24" fill="currentColor" width="18" height="18"><path d="M19.43 13c.04-.33.07-.66.07-1s-.03-.67-.07-1l2.11-1.65a.5.5 0 00.12-.64l-2-3.46a.5.5 0 00-.6-.22l-2.49 1a7.3 7.3 0 00-1.73-1L14.5 2.42a.5.5 0 00-.5-.42h-4a.5.5 0 00-.5.42l-.31 2.61c-.62.25-1.2.59-1.73 1l-2.49-1a.5.5 0 00-.6.22l-2 3.46a.5.5 0 00.12.64L4.6 11c-.04.33-.07.66-.07 1s.03.67.07 1l-2.11 1.65a.5.5 0 00-.12.64l2 3.46c.14.24.43.34.69.22l2.49-1c.53.41 1.11.75 1.73 1l.31 2.61c.05.24.27.42.5.42h4c.23 0 .45-.18.5-.42l.31-2.61c.62-.25 1.2-.59 1.73-1l2.49 1a.5.5 0 00.6-.22l2-3.46a.5.5 0 00-.12-.64L19.43 13zM12 15.5A3.5 3.5 0 1115.5 12 3.5 3.5 0 0112 15.5z"/></svg>`);
         fab.addEventListener("click", openManager);
         (document.body || document.documentElement).appendChild(fab);
@@ -1278,6 +1434,7 @@
     }
 
     function boot() {
+        t = I18N[detectLang()];
         loadState();
         injectStyles();
         startCardObserver();
@@ -1303,7 +1460,7 @@
             }
         }, 500);
 
-        try { GM_registerMenuCommand("Abrir gestor de canales", openManager); } catch {}
+        try { GM_registerMenuCommand(t.openManager, openManager); } catch {}
 
         log("v" + SCRIPT_VERSION + " cargado", { fav: Object.keys(state.favorites).length, avoid: Object.keys(state.avoid).length });
     }
