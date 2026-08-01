@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.1.0
-// @description  Conteo de dislikes (read-only via API publica de Return YouTube Dislike) + resaltado de canales favoritos / a evitar en feed, busqueda, sidebar, watch y Shorts. Auto-like / auto-dislike opcional (tambien en Shorts) con guardarrailes. Sin envío de votos.
+// @version      1.1.1
+// @description  Organises YouTube channels into favorite and avoid lists, marked from a channel page or from a video, and working the same on /watch, on Shorts and on m.youtube.com. It restores the dislike count read-only from the public Return YouTube Dislike API, with three privacy modes down to fully offline. Optional auto-like/auto-dislike is off by default, behind six guardrails, four tunable limits, a simulated mode and a status diagnostic. USE AT YOUR OWN RISK: YouTube forbids automated interactions.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
 // @author       g31w0fw0rld
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.1.0";
+    const SCRIPT_VERSION = "1.1.1";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -107,12 +107,15 @@
             aboutIntro: "YouTube Channel Tools organiza canales en dos listas —<strong>Favoritos</strong> y <strong>Evitar</strong>— y actúa sobre ellas mientras navegas:",
             aboutItems: [
                 "<strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.",
+                "<strong>Videos, Shorts y móvil:</strong> los botones aparecen igual en /watch, en /shorts —con su propia barra— y en m.youtube.com.",
                 "<strong>Ocultar «evitar»:</strong> quita de tu feed los videos de los canales que evitas.",
                 "<strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).",
                 "<strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> puedes pasarlo a «solo si lo pido» o apagarlo del todo.",
                 "<strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe las interacciones automatizadas; úsalo bajo tu propio riesgo.",
+                "<strong>Ritmo ajustable:</strong> límite por hora, tiempo mínimo de reproducción y retardo aleatorio (mín/máx) se configuran en Ajustes; nada de eso se dispara si la auto-acción está apagada.",
+                "<strong>Estado actual:</strong> un diagnóstico dentro de Ajustes que dice, en palabras, por qué la auto-acción actuó o por qué no lo hizo.",
                 "<strong>Exportar / Importar:</strong> respalda o restaura tus listas y ajustes en un archivo JSON.",
-                "<strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube.",
+                "<strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube. Se puede ocultar desde Ajustes.",
             ],
             aboutClosing: "Todo se procesa en tu navegador; tus listas no salen de tu equipo.",
             aboutKofi: `☕ ¿Te sirve? Puedes apoyar en ${KOFI} —solo si quieres—.`,
@@ -180,12 +183,15 @@
             aboutIntro: "YouTube Channel Tools organizes channels into two lists —<strong>Favorites</strong> and <strong>Avoid</strong>— and acts on them as you browse:",
             aboutItems: [
                 "<strong>Favorites / Avoid:</strong> mark channels from their page or from videos; they are stored locally in your browser.",
+                "<strong>Videos, Shorts and mobile:</strong> the buttons show up the same on /watch, on /shorts —with their own bar— and on m.youtube.com.",
                 "<strong>Hide “avoid”:</strong> removes videos from channels you avoid out of your feed.",
                 "<strong>Video notice:</strong> shows a banner when the video comes from a marked channel (favorite or avoided).",
                 "<strong>Dislike count:</strong> shown using the public Return YouTube Dislike API (read-only; the script never sends your votes to that API). The only thing that leaves your browser is the ID of the video you are watching, to ask for its count; your lists, your settings and your identity are not sent, and the request goes without cookies. Under <em>Settings → Privacy</em> you can switch it to “only on demand” or turn it off entirely.",
                 "<strong>Auto-actions (optional, risky):</strong> can like/dislike for you on channels from your lists, with guardrails and a simulated mode. ⚠️ YouTube forbids automated interactions; use at your own risk.",
+                "<strong>Tunable pacing:</strong> hourly limit, minimum playback time and random delay (min/max) are all set in Settings; none of it fires while auto-action is off.",
+                "<strong>Current status:</strong> a diagnostic inside Settings that tells you, in words, why the auto-action acted or why it did not.",
                 "<strong>Export / Import:</strong> back up or restore your lists and settings as a JSON file.",
-                "<strong>Floating button:</strong> opens this manager from any YouTube page.",
+                "<strong>Floating button:</strong> opens this manager from any YouTube page. It can be hidden from Settings.",
             ],
             aboutClosing: "Everything runs in your browser; your lists never leave your machine.",
             aboutKofi: `☕ Helpful? You can support on ${KOFI} —only if you want—.`,
