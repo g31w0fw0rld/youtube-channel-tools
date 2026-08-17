@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.1.1
+// @version      1.1.2
 // @description  Organises YouTube channels into favorite and avoid lists, marked from a channel page or from a video, and working the same on /watch, on Shorts and on m.youtube.com. It restores the dislike count read-only from the public Return YouTube Dislike API, with three privacy modes down to fully offline. Optional auto-like/auto-dislike is off by default, behind six guardrails, four tunable limits, a simulated mode and a status diagnostic. USE AT YOUR OWN RISK: YouTube forbids automated interactions.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.1.1";
+    const SCRIPT_VERSION = "1.1.2";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -41,7 +41,9 @@
         return (docLang || navLang).startsWith("es") ? "es" : "en";
     }
 
-    const KOFI = '<a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">Ko-fi</a>';
+    // El texto del enlace es la URL, no la palabra: en la ficha de "Saber más" la
+    // columna de valores son direcciones, y "Ko-fi" ahí no diría a dónde lleva.
+    const KOFI = '<a href="https://ko-fi.com/g31w0fw0rld" target="_blank" rel="noopener">ko-fi.com/g31w0fw0rld</a>';
     const REPO = '<a href="https://github.com/g31w0fw0rld/youtube-channel-tools" target="_blank" rel="noopener">github.com/g31w0fw0rld/youtube-channel-tools</a>';
 
     const I18N = {
@@ -104,6 +106,9 @@
             refreshDiag: "Refrescar diagnóstico",
             settingsFoot: (v) => `Versión ${v}. Conteo de dislikes vía API pública de Return YouTube Dislike. Sin envío de votos hacia esa API.`,
             aboutTitle: "¿Qué hace este script?",
+            aboutName: 'Nombre:',
+            aboutVersion: 'Versión:',
+            aboutAuthor: 'Autor:',
             aboutIntro: "YouTube Channel Tools organiza canales en dos listas —<strong>Favoritos</strong> y <strong>Evitar</strong>— y actúa sobre ellas mientras navegas:",
             aboutItems: [
                 "<strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.",
@@ -118,8 +123,6 @@
                 "<strong>Botón flotante:</strong> abre este gestor desde cualquier página de YouTube. Se puede ocultar desde Ajustes.",
             ],
             aboutClosing: "Todo se procesa en tu navegador; tus listas no salen de tu equipo.",
-            aboutKofi: `☕ ¿Te sirve? Puedes apoyar en ${KOFI} —solo si quieres—.`,
-            aboutFoot: (v) => `Versión ${v} · ${REPO} · g31w0fw0rld`,
         },
         en: {
             dislikePill: "Look up the dislike count on Return YouTube Dislike (sends this video's ID)",
@@ -180,6 +183,9 @@
             refreshDiag: "Refresh diagnostics",
             settingsFoot: (v) => `Version ${v}. Dislike count via the public Return YouTube Dislike API. No votes are sent to that API.`,
             aboutTitle: "What does this script do?",
+            aboutName: 'Name:',
+            aboutVersion: 'Version:',
+            aboutAuthor: 'Author:',
             aboutIntro: "YouTube Channel Tools organizes channels into two lists —<strong>Favorites</strong> and <strong>Avoid</strong>— and acts on them as you browse:",
             aboutItems: [
                 "<strong>Favorites / Avoid:</strong> mark channels from their page or from videos; they are stored locally in your browser.",
@@ -194,8 +200,6 @@
                 "<strong>Floating button:</strong> opens this manager from any YouTube page. It can be hidden from Settings.",
             ],
             aboutClosing: "Everything runs in your browser; your lists never leave your machine.",
-            aboutKofi: `☕ Helpful? You can support on ${KOFI} —only if you want—.`,
-            aboutFoot: (v) => `Version ${v} · ${REPO} · g31w0fw0rld`,
         },
     };
 
@@ -1309,17 +1313,27 @@
         });
     }
 
+    // La ficha va en rejilla de dos columnas, como el modal de informacion de los
+    // scripts de Twitch y Kick. Antes la version, el repo y el autor iban apretados
+    // en una sola linea gris de pie y Ko-fi en una frase suelta: eran los mismos
+    // cinco datos, pero sin poder recorrerlos con la vista.
     function renderManagerAbout(overlay) {
         const body = overlay.querySelector('[data-body="about"]');
         if (!body) return;
+        const meta = [
+            [t.aboutName, "YouTube Channel Tools"],
+            [t.aboutVersion, SCRIPT_VERSION],
+            [t.aboutAuthor, "g31w0fw0rld"],
+            ["GitHub:", REPO],
+            ["☕ Ko-fi:", KOFI],
+        ].map(([k, v]) => `<div class="yct-meta-k">${k}</div><div class="yct-meta-v">${v}</div>`).join("");
         setHTML(body, `
             <h3 class="yct-section">${t.aboutTitle}</h3>
+            <div class="yct-meta">${meta}</div>
             <div class="yct-about">
                 <p>${t.aboutIntro}</p>
                 <ul>${t.aboutItems.map(li => `<li>${li}</li>`).join("")}</ul>
                 <p>${t.aboutClosing}</p>
-                <p>${t.aboutKofi}</p>
-                <p class="yct-hint">${t.aboutFoot(SCRIPT_VERSION)}</p>
             </div>
         `);
     }
@@ -1400,6 +1414,14 @@
             .yct-btn-danger { background: transparent; border-color: #c62828; color: #c62828; }
             .yct-btn-danger:hover { background: rgba(198,40,40,.15); }
             .yct-modal-foot { padding: 12px 18px; border-top: 1px solid #333; display: flex; gap: 8px; justify-content: flex-end; }
+            /* Ficha de "Saber más": rejilla de dos columnas para que los cinco
+               valores queden alineados en vez de escalonados según lo que mida cada
+               etiqueta. minmax(0,1fr) + overflow-wrap para que la URL parta en vez
+               de estirar el panel. */
+            .yct-meta { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 5px; font-size: 13px; margin: 8px 0 14px; padding-bottom: 14px; border-bottom: 1px solid #333; }
+            .yct-meta-k { font-weight: 600; color: #888; white-space: nowrap; }
+            .yct-meta-v { color: #ddd; min-width: 0; overflow-wrap: anywhere; }
+            .yct-meta-v a { color: #8ab4f8; text-decoration: underline; }
             .yct-about { color: #bbb; font-size: 13px; line-height: 1.5; }
             .yct-about ul { margin: 6px 0; padding-left: 18px; }
             .yct-about li { margin-bottom: 5px; }
