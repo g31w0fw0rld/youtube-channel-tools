@@ -33,11 +33,13 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 - **Export / Import:** your lists and settings as a JSON file, so you can back them up or move them to another browser.
 
 **Dislike count**
-- Puts the dislike count back next to the likes, from the public **Return YouTube Dislike** API. YouTube stopped publishing that number in 2021, so there is no way to work it out locally — it has to be asked for.
+- Puts the dislike count back next to the likes on a video page, from the public **Return YouTube Dislike** API. YouTube stopped publishing that number in 2021, so there is no way to work it out locally — it has to be asked for.
+- **Not on Shorts.** YouTube retired the dislike button there in June 2026 (staggered by region), so there is no button to put a count on — and nothing to count either: RYD builds its numbers from clicks on that button, so a Short's figure would be an extrapolation from next to no votes. Where the button is still around, the count still shows up. Where it is gone, the script does not even send the request.
 - **Three privacy modes**, because that lookup is the only thing the script ever sends anywhere: *automatic* (looks it up when you open a video), *only on demand* (nothing goes out until you click the 👎 ? button), and *disabled* (the script stays fully local). See the privacy section below for exactly what the request contains.
 
 **Auto-actions — optional, off by default**
 - Can press like or dislike for you on videos from your lists. Read the warning above before turning it on.
+- On Shorts it can still like, but it cannot dislike: the button is gone. After three tries on the same Short it stops trying and says so in the diagnostic.
 - **Simulated mode** logs and notifies what it *would* have done without clicking anything. Use it first.
 - **Six guardrails run whether you like it or not:** it requires an active session, skips if the button is already pressed, skips if you cast the opposite vote yourself, skips if the button is disabled, acts once per video per session, and counts only real playback time — not paused, not seeked.
 - **Four limits you set yourself:** actions per hour, minimum playback time before acting, and the minimum and maximum of the random delay.
@@ -66,11 +68,13 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 - **Exportar / Importar:** tus listas y ajustes en un archivo JSON, para respaldarlos o llevarlos a otro navegador.
 
 **Conteo de dislikes**
-- Devuelve el conteo de dislikes junto a los likes, desde la API pública de **Return YouTube Dislike**. YouTube dejó de publicar ese número en 2021, así que no hay forma de calcularlo localmente: hay que preguntarlo.
+- Devuelve el conteo de dislikes junto a los likes en la página de un vídeo, desde la API pública de **Return YouTube Dislike**. YouTube dejó de publicar ese número en 2021, así que no hay forma de calcularlo localmente: hay que preguntarlo.
+- **En Shorts no.** YouTube retiró ahí el botón de dislike en junio de 2026 (escalonado por región), así que no hay botón donde poner el conteo —ni nada que contar: RYD arma sus números con los clics en ese botón, o sea que la cifra de un Short sería una extrapolación sobre casi ningún voto—. Donde el botón siga estando, el conteo sigue apareciendo. Donde ya no esté, el script ni manda la petición.
 - **Tres modos de privacidad**, porque esa consulta es lo único que el script envía a ningún sitio: *automático* (lo consulta al abrir el vídeo), *solo si lo pido* (no sale nada hasta que pulses el botón 👎 ?) y *desactivado* (el script queda del todo local). Abajo, en privacidad, está exactamente qué lleva la petición.
 
 **Auto-acciones — opcionales, apagadas por defecto**
 - Pueden pulsar like o dislike por ti en los vídeos de tus listas. Lee el aviso de arriba antes de activarlas.
+- En Shorts todavía pueden dar like, pero no dislike: el botón ya no existe. Tras tres intentos en el mismo Short dejan de intentarlo y lo dicen en el diagnóstico.
 - El **modo simulado** registra y avisa de lo que *habría* hecho, sin pulsar nada. Úsalo primero.
 - **Seis guardarraíles corren quieras o no:** requiere sesión iniciada, omite si el botón ya está pulsado, omite si el voto opuesto lo pusiste tú, omite si el botón está deshabilitado, actúa una sola vez por vídeo y sesión, y solo cuenta tiempo de reproducción real — ni pausado ni adelantado.
 - **Cuatro límites que pones tú:** acciones por hora, tiempo mínimo de reproducción antes de actuar, y el mínimo y el máximo del retardo aleatorio.

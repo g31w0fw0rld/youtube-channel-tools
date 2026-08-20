@@ -1,8 +1,8 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.1.2
-// @description  Organises YouTube channels into favorite and avoid lists, marked from a channel page or from a video, and working the same on /watch, on Shorts and on m.youtube.com. It restores the dislike count read-only from the public Return YouTube Dislike API, with three privacy modes down to fully offline. Optional auto-like/auto-dislike is off by default, behind six guardrails, four tunable limits, a simulated mode and a status diagnostic. USE AT YOUR OWN RISK: YouTube forbids automated interactions.
+// @version      1.1.3
+// @description  Organises YouTube channels into favorite and avoid lists, marked from a channel page or a video, working the same on /watch, on Shorts and on m.youtube.com. On /watch it restores the dislike count read-only from the public Return YouTube Dislike API, with three privacy modes down to fully offline. Optional auto-like/auto-dislike is off by default, behind six guardrails, four tunable limits, a simulated mode and a status diagnostic. USE AT YOUR OWN RISK: YouTube forbids automated interactions.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
 // @author       g31w0fw0rld
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.1.2";
+    const SCRIPT_VERSION = "1.1.3";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -56,6 +56,7 @@
             diagNotListed: (name) => `Auto-acción: ${name} no está en ninguna lista`,
             diagNoSession: "Auto-acción: sesión no detectada (¿has iniciado sesión?)",
             diagAlreadyActed: "Auto-acción: ya actuó en este video (esta sesión)",
+            diagNoButton: "Auto-acción: aquí no hay botón que pulsar (YouTube retiró el dislike de los Shorts en junio de 2026)",
             diagWaiting: (played, min) => `Auto-acción: esperando tiempo de reproducción ${played}s / ${min}s`,
             diagScheduled: (dMax) => `Auto-acción: programada, esperando retardo (máx ${dMax}s)`,
             diagReady: (isFav) => `Auto-acción: lista para ${isFav ? "like" : "dislike"} en los próximos segundos`,
@@ -115,7 +116,7 @@
                 "<strong>Videos, Shorts y móvil:</strong> los botones aparecen igual en /watch, en /shorts —con su propia barra— y en m.youtube.com.",
                 "<strong>Ocultar «evitar»:</strong> quita de tu feed los videos de los canales que evitas.",
                 "<strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).",
-                "<strong>Conteo de dislikes:</strong> se muestra usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> puedes pasarlo a «solo si lo pido» o apagarlo del todo.",
+                "<strong>Conteo de dislikes:</strong> se muestra en /watch usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). En Shorts no: YouTube retiró ese botón en junio de 2026, así que ahí no hay dónde ponerlo y el script ni pregunta. Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> puedes pasarlo a «solo si lo pido» o apagarlo del todo.",
                 "<strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe las interacciones automatizadas; úsalo bajo tu propio riesgo.",
                 "<strong>Ritmo ajustable:</strong> límite por hora, tiempo mínimo de reproducción y retardo aleatorio (mín/máx) se configuran en Ajustes; nada de eso se dispara si la auto-acción está apagada.",
                 "<strong>Estado actual:</strong> un diagnóstico dentro de Ajustes que dice, en palabras, por qué la auto-acción actuó o por qué no lo hizo.",
@@ -133,6 +134,7 @@
             diagNotListed: (name) => `Auto-action: ${name} is not on any list`,
             diagNoSession: "Auto-action: no session detected (are you signed in?)",
             diagAlreadyActed: "Auto-action: already acted on this video (this session)",
+            diagNoButton: "Auto-action: there is no button to press here (YouTube retired the dislike on Shorts in June 2026)",
             diagWaiting: (played, min) => `Auto-action: waiting for watch time ${played}s / ${min}s`,
             diagScheduled: (dMax) => `Auto-action: scheduled, waiting for delay (max ${dMax}s)`,
             diagReady: (isFav) => `Auto-action: ready to ${isFav ? "like" : "dislike"} in the next few seconds`,
@@ -192,7 +194,7 @@
                 "<strong>Videos, Shorts and mobile:</strong> the buttons show up the same on /watch, on /shorts —with their own bar— and on m.youtube.com.",
                 "<strong>Hide “avoid”:</strong> removes videos from channels you avoid out of your feed.",
                 "<strong>Video notice:</strong> shows a banner when the video comes from a marked channel (favorite or avoided).",
-                "<strong>Dislike count:</strong> shown using the public Return YouTube Dislike API (read-only; the script never sends your votes to that API). The only thing that leaves your browser is the ID of the video you are watching, to ask for its count; your lists, your settings and your identity are not sent, and the request goes without cookies. Under <em>Settings → Privacy</em> you can switch it to “only on demand” or turn it off entirely.",
+                "<strong>Dislike count:</strong> shown on /watch using the public Return YouTube Dislike API (read-only; the script never sends your votes to that API). Not on Shorts: YouTube retired that button in June 2026, so there is nowhere to put it and the script does not even ask. The only thing that leaves your browser is the ID of the video you are watching, to ask for its count; your lists, your settings and your identity are not sent, and the request goes without cookies. Under <em>Settings → Privacy</em> you can switch it to “only on demand” or turn it off entirely.",
                 "<strong>Auto-actions (optional, risky):</strong> can like/dislike for you on channels from your lists, with guardrails and a simulated mode. ⚠️ YouTube forbids automated interactions; use at your own risk.",
                 "<strong>Tunable pacing:</strong> hourly limit, minimum playback time and random delay (min/max) are all set in Settings; none of it fires while auto-action is off.",
                 "<strong>Current status:</strong> a diagnostic inside Settings that tells you, in words, why the auto-action acted or why it did not.",
@@ -440,6 +442,23 @@
         return null;
     }
 
+    // YouTube retiro el boton de dislike de Shorts en junio de 2026 (despliegue
+    // escalonado: en algunas regiones sigue ahi). Sin boton no hay donde pintar
+    // el conteo, asi que esperamos a que aparezca ANTES de preguntarle a RYD: de
+    // otro modo cada Short que pasa manda su ID a un tercero a cambio de nada.
+    function waitForDislikeBtn(videoId) {
+        return new Promise(resolve => {
+            let tries = 0;
+            const tick = () => {
+                if (watchVideoId !== videoId || dislikeKilled) return resolve(false);
+                if (findDislikeBtn()) return resolve(true);
+                if (++tries >= 12) return resolve(false);
+                setTimeout(tick, 250);
+            };
+            tick();
+        });
+    }
+
     function paintDislike(text) {
         const btn = findDislikeBtn();
         if (!btn) return false;
@@ -570,6 +589,14 @@
         watchVideoId = videoId;
         removeDislikeTrigger();
 
+        // En Shorts sin boton de dislike no hay ancla ni para el conteo ni para
+        // la pildora on-demand: salimos antes de gastar la peticion.
+        if (isShortsPage() && !(await waitForDislikeBtn(videoId))) {
+            if (watchVideoId === videoId) log("shorts: sin boton de dislike, no se consulta RYD");
+            return;
+        }
+        if (watchVideoId !== videoId) return;
+
         if (mode === "ondemand" && !force) {
             // Si ya lo consultamos hace poco, pintarlo no cuesta otra peticion.
             const hit = dislikeCache.get(videoId);
@@ -608,7 +635,14 @@
         actedVideos: new Set(),
         actionTimestamps: [],
         scheduledFor: null,
+        // Veces que no encontramos el boton para un video. Distingue "todavia no
+        // renderiza" (reintentar) de "no existe" —el dislike de Shorts, retirado
+        // por YouTube en junio de 2026—, que antes re-armaba la espera completa
+        // en cada revisita al mismo Short sin llegar nunca a nada.
+        missByVideo: new Map(),
     };
+
+    const MAX_BTN_MISSES = 3;
 
     const sleep = ms => new Promise(r => setTimeout(r, ms));
 
@@ -672,6 +706,7 @@
         const kind = inList(ch.ucId, ch.handle);
         if (!kind) return t.diagNotListed(ch.name || ch.handle || ch.ucId);
         if (!isLoggedIn()) return t.diagNoSession;
+        if ((session.missByVideo.get(videoId) || 0) >= MAX_BTN_MISSES) return t.diagNoButton;
         if (session.actedVideos.has(videoId)) return t.diagAlreadyActed;
         const played = session.playedByVideo.get(videoId) || 0;
         const min = state.settings.autoActMinWatchSec;
@@ -722,7 +757,18 @@
         const opposite = kind === "fav" ? findDislikeBtn() : findLikeBtn();
         session.scheduledFor = null;
 
-        if (!target) { log("auto-act skip: boton no encontrado"); return; }
+        if (!target) {
+            const misses = (session.missByVideo.get(videoId) || 0) + 1;
+            session.missByVideo.set(videoId, misses);
+            if (misses >= MAX_BTN_MISSES) {
+                log(`auto-act skip: boton no encontrado ${misses} veces, se deja de intentar en este video`);
+                session.actedVideos.add(videoId);
+            } else {
+                log(`auto-act skip: boton no encontrado (${misses}/${MAX_BTN_MISSES})`);
+            }
+            return;
+        }
+        session.missByVideo.delete(videoId);
         if (target.getAttribute("aria-pressed") === "true") {
             log("auto-act skip: ya pulsado");
             session.actedVideos.add(videoId);
