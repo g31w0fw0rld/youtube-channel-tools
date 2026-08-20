@@ -28,7 +28,7 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 **The two lists**
 - Mark any channel as **Favorite** or **Avoid**, from the channel's own page or straight from a video. The lists live in your browser.
 - The buttons appear the same way on **regular videos, on Shorts** — which get their own action bar — **and on mobile** (`m.youtube.com`).
-- **Hide "avoid":** takes videos from avoided channels out of your feed entirely.
+- **Hide "avoid":** takes videos from avoided channels out of your feed entirely. **Regular video cards only.** YouTube's Shorts thumbnails (`ytm-shorts-lockup-view-model-v2`) carry no reference to the channel at all — not in the DOM, not in their view-model props, only the `/shorts/<id>` link — so there is nothing to match them by. Recognising them would mean one request per thumbnail, which this script will not do.
 - **Video notice:** a banner on the video page when what you are watching comes from a marked channel, either kind.
 - **Export / Import:** your lists and settings as a JSON file, so you can back them up or move them to another browser.
 
@@ -63,7 +63,7 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 **Las dos listas**
 - Marca cualquier canal como **Favorito** o **Evitar**, desde la página del propio canal o directamente desde un vídeo. Las listas viven en tu navegador.
 - Los botones aparecen igual en **vídeos normales, en Shorts** —que reciben su propia barra de acciones— **y en móvil** (`m.youtube.com`).
-- **Ocultar «evitar»:** saca de tu feed por completo los vídeos de los canales que evitas.
+- **Ocultar «evitar»:** saca de tu feed por completo los vídeos de los canales que evitas. **Solo las tarjetas de vídeo normales.** Las miniaturas de Shorts (`ytm-shorts-lockup-view-model-v2`) no traen ninguna referencia al canal —ni en el DOM ni en las propiedades de su view-model, solo el enlace `/shorts/<id>`—, así que no hay con qué reconocerlas. Hacerlo exigiría una petición por miniatura, y eso este script no lo hace.
 - **Aviso en el vídeo:** un banner en la página cuando lo que estás viendo es de un canal marcado, de cualquiera de los dos tipos.
 - **Exportar / Importar:** tus listas y ajustes en un archivo JSON, para respaldarlos o llevarlos a otro navegador.
 

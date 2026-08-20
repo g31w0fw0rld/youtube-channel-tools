@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         YouTube Channel Tools
 // @namespace    http://tampermonkey.net/
-// @version      1.1.3
+// @version      1.1.4
 // @description  Organises YouTube channels into favorite and avoid lists, marked from a channel page or a video, working the same on /watch, on Shorts and on m.youtube.com. On /watch it restores the dislike count read-only from the public Return YouTube Dislike API, with three privacy modes down to fully offline. Optional auto-like/auto-dislike is off by default, behind six guardrails, four tunable limits, a simulated mode and a status diagnostic. USE AT YOUR OWN RISK: YouTube forbids automated interactions.
 // @match        https://www.youtube.com/*
 // @match        https://m.youtube.com/*
@@ -23,7 +23,7 @@
 (function () {
     "use strict";
 
-    const SCRIPT_VERSION = "1.1.3";
+    const SCRIPT_VERSION = "1.1.4";
     const pageWindow = (typeof unsafeWindow !== "undefined") ? unsafeWindow : window;
     const STORAGE_KEY = "yct-state";
     const log = (...a) => console.log("[YT Channel Tools]", ...a);
@@ -114,7 +114,7 @@
             aboutItems: [
                 "<strong>Favoritos / Evitar:</strong> marca canales desde su página o desde los videos; se guardan localmente en tu navegador.",
                 "<strong>Videos, Shorts y móvil:</strong> los botones aparecen igual en /watch, en /shorts —con su propia barra— y en m.youtube.com.",
-                "<strong>Ocultar «evitar»:</strong> quita de tu feed los videos de los canales que evitas.",
+                "<strong>Ocultar «evitar»:</strong> quita de tu feed los videos de los canales que evitas. No alcanza a las miniaturas de Shorts: YouTube no incluye el canal en ellas, así que no hay con qué reconocerlas.",
                 "<strong>Aviso en el video:</strong> muestra un banner cuando el video es de un canal marcado (favorito o a evitar).",
                 "<strong>Conteo de dislikes:</strong> se muestra en /watch usando la API pública de Return YouTube Dislike (solo lectura; el script no envía tus votos a esa API). En Shorts no: YouTube retiró ese botón en junio de 2026, así que ahí no hay dónde ponerlo y el script ni pregunta. Lo único que sale de tu navegador es el ID del video que estás viendo, para preguntar su conteo; tus listas, tus ajustes y tu identidad no se envían, y la petición va sin cookies. En <em>Ajustes → Privacidad</em> puedes pasarlo a «solo si lo pido» o apagarlo del todo.",
                 "<strong>Auto-acciones (opcional, riesgo):</strong> puede dar like/dislike por ti en canales de tus listas, con guardarraíles y modo simulado. ⚠️ YouTube prohíbe las interacciones automatizadas; úsalo bajo tu propio riesgo.",
@@ -192,7 +192,7 @@
             aboutItems: [
                 "<strong>Favorites / Avoid:</strong> mark channels from their page or from videos; they are stored locally in your browser.",
                 "<strong>Videos, Shorts and mobile:</strong> the buttons show up the same on /watch, on /shorts —with their own bar— and on m.youtube.com.",
-                "<strong>Hide “avoid”:</strong> removes videos from channels you avoid out of your feed.",
+                "<strong>Hide “avoid”:</strong> removes videos from channels you avoid out of your feed. Not Shorts thumbnails, though: YouTube does not include the channel in them, so there is nothing to match them by.",
                 "<strong>Video notice:</strong> shows a banner when the video comes from a marked channel (favorite or avoided).",
                 "<strong>Dislike count:</strong> shown on /watch using the public Return YouTube Dislike API (read-only; the script never sends your votes to that API). Not on Shorts: YouTube retired that button in June 2026, so there is nowhere to put it and the script does not even ask. The only thing that leaves your browser is the ID of the video you are watching, to ask for its count; your lists, your settings and your identity are not sent, and the request goes without cookies. Under <em>Settings → Privacy</em> you can switch it to “only on demand” or turn it off entirely.",
                 "<strong>Auto-actions (optional, risky):</strong> can like/dislike for you on channels from your lists, with guardrails and a simulated mode. ⚠️ YouTube forbids automated interactions; use at your own risk.",
@@ -459,6 +459,23 @@
         });
     }
 
+    // El boton de dislike de /watch ya no trae span de texto propio (YouTube dejo
+    // de publicar el numero en 2021), asi que el nuestro se inyecta y lleva la
+    // clase kebab del shape system para heredar el formato. Pero YouTube esta
+    // migrando ese sistema a camelCase —el mismo boton ya trae
+    // ytSpecButtonShapeNextIcon—, asi que el dia que retiren el CSS viejo el
+    // numero se quedaria sin formato. Copiamos la tipografia del contador de
+    // likes, que es la que tendria este, buscandolo por su contenido y no por
+    // ninguna clase: si no aparece, no tocamos nada y queda como antes.
+    function copyCountFont(node) {
+        const src = [...(findLikeBtn()?.querySelectorAll("span") || [])].find(e => /\d/.test(e.textContent || ""));
+        if (!src) return;
+        const cs = getComputedStyle(src);
+        for (const prop of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing"]) {
+            if (cs[prop]) node.style[prop] = cs[prop];
+        }
+    }
+
     function paintDislike(text) {
         const btn = findDislikeBtn();
         if (!btn) return false;
@@ -485,6 +502,7 @@
                 node.setAttribute('data-yct-dislike', '1');
                 node.className = 'yt-spec-button-shape-next__button-text-content';
                 node.style.marginLeft = '6px';
+                copyCountFont(node);
                 btn.appendChild(node);
             }
         }
@@ -903,6 +921,12 @@
         "ytd-grid-video-renderer",
         "ytd-rich-grid-media",
         "ytd-playlist-video-renderer",
+        // Se queda por si sobrevive en alguna superficie, pero en la portada esta
+        // a 0 desde la migracion a view-models: las miniaturas de Shorts son
+        // ytm-shorts-lockup-view-model-v2. NO añadirlas aqui: no traen el canal
+        // ni en el DOM ni en rawProps/componentProps/data (comprobado el
+        // 2026-08-20), solo el /shorts/<id>, asi que decorateCard no tendria con
+        // que resolverlo y sacarlo exigiria una peticion por miniatura.
         "ytd-reel-item-renderer",
     ].join(",");
 
