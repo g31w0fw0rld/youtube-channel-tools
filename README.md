@@ -1,6 +1,6 @@
 # YouTube Channel Tools
 
-Tampermonkey userscript that organizes YouTube channels into favorite and avoid lists, and acts on them as you browse. / Userscript de Tampermonkey que organiza los canales de YouTube en listas de favoritos y a evitar, y actúa sobre ellas mientras navegas.
+Userscript that organizes YouTube channels into favorite and avoid lists, and acts on them as you browse. / Userscript que organiza los canales de YouTube en listas de favoritos y a evitar, y actúa sobre ellas mientras navegas.
 
 > [!WARNING]
 > **AUTO-ACTIONS ARE OFF BY DEFAULT AND CARRY REAL RISK / LAS AUTO-ACCIONES ESTÁN APAGADAS POR DEFECTO Y TIENEN RIESGO REAL:** YouTube forbids automated interactions in its Terms of Service. The guardrails lower the risk but do not remove it — the worst reported outcome is shadow-throttling, the worst theoretical one is account suspension. / YouTube prohíbe las interacciones automatizadas en sus condiciones de servicio. Los guardarraíles bajan el riesgo pero no lo eliminan: el peor caso reportado es el shadow-throttle, el peor teórico la suspensión de la cuenta.
@@ -51,7 +51,7 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 **Language:** automatic Spanish / English detection, following the language YouTube serves the page in.
 
 **Install:**
-1. Install [Tampermonkey](https://www.tampermonkey.net/).
+1. Install a userscript manager: [Violentmonkey](https://violentmonkey.github.io/) (open source, Chrome/Edge/Firefox) or [Tampermonkey](https://www.tampermonkey.net/). On Chrome and Edge, also turn on **Allow user scripts** on the extension's own page in `chrome://extensions` — without it nothing runs.
 2. Open the installer: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (also on [GreasyFork](https://greasyfork.org/es-419/users/1590477-g31w) and [OpenUserJS](https://openuserjs.org/users/g31w0fw0rldgmail.com/scripts)).
 
 **Sites:** `youtube.com`, `m.youtube.com`
@@ -86,7 +86,7 @@ Tampermonkey userscript that organizes YouTube channels into favorite and avoid 
 **Idioma:** detección automática español / inglés, siguiendo el idioma con el que YouTube sirve la página.
 
 **Instalación:**
-1. Instala [Tampermonkey](https://www.tampermonkey.net/).
+1. Instala un gestor de userscripts: [Violentmonkey](https://violentmonkey.github.io/) (código abierto, Chrome/Edge/Firefox) o [Tampermonkey](https://www.tampermonkey.net/). En Chrome y Edge, activa además **Allow user scripts** en la página de la propia extensión en `chrome://extensions`; sin eso no se ejecuta nada.
 2. Abre el instalador: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (también en [GreasyFork](https://greasyfork.org/es-419/users/1590477-g31w) y [OpenUserJS](https://openuserjs.org/users/g31w0fw0rldgmail.com/scripts)).
 
 **Sitios:** `youtube.com`, `m.youtube.com`
