@@ -5,6 +5,12 @@ Userscript that organizes YouTube channels into favorite and avoid lists, and ac
 > [!WARNING]
 > **AUTO-ACTIONS ARE OFF BY DEFAULT AND CARRY REAL RISK / LAS AUTO-ACCIONES ESTÁN APAGADAS POR DEFECTO Y TIENEN RIESGO REAL:** YouTube forbids automated interactions in its Terms of Service. The guardrails lower the risk but do not remove it — the worst reported outcome is shadow-throttling, the worst theoretical one is account suspension. / YouTube prohíbe las interacciones automatizadas en sus condiciones de servicio. Los guardarraíles bajan el riesgo pero no lo eliminan: el peor caso reportado es el shadow-throttle, el peor teórico la suspensión de la cuenta.
 
+**⚡ Quick install / Instalación rápida:** **[Install / Instalar](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js)** — also on / también en [GreasyFork](https://greasyfork.org/scripts/576532) · [OpenUserJS](https://openuserjs.org/scripts/g31w0fw0rldgmail.com/YouTube_Channel_Tools).
+
+> You need a userscript manager first: [Violentmonkey](https://violentmonkey.github.io/) (open source) or [Tampermonkey](https://www.tampermonkey.net/). On Chrome and Edge, also turn on **Allow user scripts** on the extension's own page in `chrome://extensions` — without it nothing runs. Step-by-step under [English](#english).
+>
+> Necesitas antes un gestor de userscripts: [Violentmonkey](https://violentmonkey.github.io/) (código abierto) o [Tampermonkey](https://www.tampermonkey.net/). En Chrome y Edge, activa además **Allow user scripts** en la página de la propia extensión en `chrome://extensions`; sin eso no se ejecuta nada. Pasos detallados en [Español](#español).
+
 ![The Favorite and Avoid buttons next to the subscribe button on a video page, with the dislike count restored](docs/screenshot-video.png)
 
 *Video page: **Favorite** and **Avoid** sit next to Subscribe, and the dislike count is back beside the likes. / Página de vídeo: **Favorite** y **Avoid** van junto a Suscribirse, y el conteo de dislikes vuelve junto a los likes.*
@@ -52,7 +58,7 @@ Userscript that organizes YouTube channels into favorite and avoid lists, and ac
 
 **Install:**
 1. Install a userscript manager: [Violentmonkey](https://violentmonkey.github.io/) (open source, Chrome/Edge/Firefox) or [Tampermonkey](https://www.tampermonkey.net/). On Chrome and Edge, also turn on **Allow user scripts** on the extension's own page in `chrome://extensions` — without it nothing runs.
-2. Open the installer: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (also on [GreasyFork](https://greasyfork.org/es-419/users/1590477-g31w) and [OpenUserJS](https://openuserjs.org/users/g31w0fw0rldgmail.com/scripts)).
+2. Open the installer: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (also on [GreasyFork](https://greasyfork.org/scripts/576532) and [OpenUserJS](https://openuserjs.org/scripts/g31w0fw0rldgmail.com/YouTube_Channel_Tools)).
 
 **Sites:** `youtube.com`, `m.youtube.com`
 
@@ -87,7 +93,7 @@ Userscript that organizes YouTube channels into favorite and avoid lists, and ac
 
 **Instalación:**
 1. Instala un gestor de userscripts: [Violentmonkey](https://violentmonkey.github.io/) (código abierto, Chrome/Edge/Firefox) o [Tampermonkey](https://www.tampermonkey.net/). En Chrome y Edge, activa además **Allow user scripts** en la página de la propia extensión en `chrome://extensions`; sin eso no se ejecuta nada.
-2. Abre el instalador: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (también en [GreasyFork](https://greasyfork.org/es-419/users/1590477-g31w) y [OpenUserJS](https://openuserjs.org/users/g31w0fw0rldgmail.com/scripts)).
+2. Abre el instalador: [youtube-channel-tools.user.js](https://github.com/g31w0fw0rld/youtube-channel-tools/raw/main/youtube-channel-tools.user.js) (también en [GreasyFork](https://greasyfork.org/scripts/576532) y [OpenUserJS](https://openuserjs.org/scripts/g31w0fw0rldgmail.com/YouTube_Channel_Tools)).
 
 **Sitios:** `youtube.com`, `m.youtube.com`
 
